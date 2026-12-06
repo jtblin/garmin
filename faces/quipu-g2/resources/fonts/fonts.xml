@@ -1,0 +1,5 @@
+<fonts>
+    <font id="FontMicro12" filename="micro_12.fnt" antialias="true" />
+    <font id="FontLabel15" filename="label_15.fnt" antialias="true" />
+    <font id="FontValue23" filename="value_23.fnt" antialias="true" />
+</fonts>
