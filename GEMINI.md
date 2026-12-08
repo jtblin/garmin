@@ -13,7 +13,8 @@ Workspace guidelines, target hardware constraints, and Monkey C engineering stan
 ├── .gitignore                    # Excludes bin/, *.prg, *.iq, *.der, *.pem, .DS_Store
 ├── faces/                        # Custom Connect IQ watch faces
 │   ├── quipu-g2/                 # Data-dense 10-metric Quipu face for Descent G2
-│   └── quipu-large/              # High-legibility 6-metric Quipu face for 1.2" Descent G2
+│   ├── quipu-large/              # High-legibility 6-metric Quipu face for 1.2" Descent G2
+│   └── swell-horizon/            # Minimalist marine face (72h offline Open-Meteo, tide curve, wind/swell compass)
 └── apps/                         # Custom or audited open-source Connect IQ apps & glances
 ```
 
