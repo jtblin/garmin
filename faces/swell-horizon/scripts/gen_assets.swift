@@ -168,31 +168,40 @@ func generateBMFont(name: String, fontSize: CGFloat, weight: NSFont.Weight, char
 }
 
 try generateLauncherIcon()
-// 26px bold tabular marine values (1.2m 8s, 14/22kt, 1014, 18:04)
+// 32px bold tabular lower marine values (1014, 18:04)
 try generateBMFont(
-    name: "val_26",
-    fontSize: 26,
+    name: "val_32",
+    fontSize: 32,
+    weight: .bold,
+    chars: "0123456789:-",
+    letterSpacing: 0,
+    tabularDigits: true
+)
+// 28px bold tabular upper marine values (1.2m 8s, 14/22kt)
+try generateBMFont(
+    name: "val_28",
+    fontSize: 28,
     weight: .bold,
     chars: "0123456789.:/-mskt ",
     letterSpacing: 0,
     tabularDigits: true
 )
-// 17px bold date, tide header, air temp & rain strip
+// 20px bold tide readout (HI 9:30 · 1.6m) & date/air/rain strip
 try generateBMFont(
-    name: "strip_17",
-    fontSize: 17,
+    name: "strip_20",
+    fontSize: 20,
     weight: .bold,
-    chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:·°%- ",
+    chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:·°%-m ",
     letterSpacing: 0,
     tabularDigits: true
 )
-// 12px bold tiny labels (LO/HI, N, wind/swell cardinals, stale age pill, low battery %)
+// 15px bold status, offline age pill (32h), and <=20% low battery %
 try generateBMFont(
-    name: "tiny_12",
-    fontSize: 12,
+    name: "badge_15",
+    fontSize: 15,
     weight: .bold,
-    chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.mh%- ",
+    chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789h%- ",
     letterSpacing: 0,
     tabularDigits: true
 )
-print("Generated Swell Horizon launcher icon and 3 BMFonts successfully.")
+print("Generated Swell Horizon launcher icon and 4 high-legibility BMFonts successfully.")

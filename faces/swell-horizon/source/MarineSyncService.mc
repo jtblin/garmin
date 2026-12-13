@@ -97,7 +97,7 @@ class MarineSyncService extends System.ServiceDelegate {
         var params = {
             "latitude" => _lat.format("%.4f"),
             "longitude" => _lon.format("%.4f"),
-            "hourly" => "wave_height,wave_period,wave_direction,sea_level_height_msl",
+            "hourly" => "wave_height,wave_period,sea_level_height_msl",
             "past_hours" => "6",
             "forecast_hours" => "72",
             "timeformat" => "unixtime",
@@ -132,7 +132,6 @@ class MarineSyncService extends System.ServiceDelegate {
                             var count = times.size() > 78 ? 78 : times.size();
                             var wh = packScaledArray(h.get("wave_height"), count, 100.0f);
                             var wp = packScaledArray(h.get("wave_period"), count, 10.0f);
-                            var wd = packScaledArray(h.get("wave_direction"), count, 1.0f);
                             var tl = packScaledArray(h.get("sea_level_height_msl"), count, 100.0f);
                             var hasOcean = hasValidSample(wh) || hasValidSample(tl);
 
@@ -144,7 +143,6 @@ class MarineSyncService extends System.ServiceDelegate {
                                 "inland" => !hasOcean,
                                 "wh" => wh,
                                 "wp" => wp,
-                                "wd" => wd,
                                 "tl" => tl
                             } as Dictionary<Storage.KeyType, Storage.ValueType>;
 
@@ -169,7 +167,7 @@ class MarineSyncService extends System.ServiceDelegate {
         var params = {
             "latitude" => _lat.format("%.4f"),
             "longitude" => _lon.format("%.4f"),
-            "hourly" => "wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,precipitation_probability",
+            "hourly" => "wind_speed_10m,wind_gusts_10m,temperature_2m,precipitation_probability",
             "wind_speed_unit" => "kn",
             "forecast_days" => "3",
             "timeformat" => "unixtime"
@@ -203,7 +201,6 @@ class MarineSyncService extends System.ServiceDelegate {
                             var count = times.size() > 78 ? 78 : times.size();
                             var ws = packScaledArray(h.get("wind_speed_10m"), count, 10.0f);
                             var wg = packScaledArray(h.get("wind_gusts_10m"), count, 10.0f);
-                            var wdir = packScaledArray(h.get("wind_direction_10m"), count, 1.0f);
                             var tc = packScaledArray(h.get("temperature_2m"), count, 10.0f);
                             var pop = packScaledArray(h.get("precipitation_probability"), count, 1.0f);
 
@@ -214,7 +211,6 @@ class MarineSyncService extends System.ServiceDelegate {
                                 "lon" => _lon.toFloat(),
                                 "ws" => ws,
                                 "wg" => wg,
-                                "wdir" => wdir,
                                 "tc" => tc,
                                 "pop" => pop
                             } as Dictionary<Storage.KeyType, Storage.ValueType>;

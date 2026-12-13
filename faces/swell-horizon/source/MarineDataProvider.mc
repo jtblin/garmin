@@ -21,11 +21,6 @@ module MarineDataProvider {
         "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"
     ];
 
-    const CARDINALS as Array<String> = [
-        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-        "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
-    ];
-
     const MEDIUM_TTL_SEC    = 30;
     const SLOW_TTL_SEC      = 180;
     const SUN_TTL_SEC       = 600;
@@ -61,14 +56,10 @@ module MarineDataProvider {
 
     var _wavesText as String = "--";
     var _wavesRough as Boolean = false;
-    var _swellDeg as Number = -1;
-    var _swellCardinal as String = "--";
 
     // Wind, Air Temp & Rain (from 72h Weather cache -> Toybox.Weather fallback)
     var _windText as String = "--";
     var _windStrong as Boolean = false;
-    var _windDeg as Number = -1;
-    var _windCardinal as String = "--";
     var _tempText as String = "--";
     var _rainText as String = "--";
 
@@ -179,13 +170,9 @@ module MarineDataProvider {
 
     function getWavesText() as String { return _wavesText; }
     function isWavesRough() as Boolean { return _wavesRough; }
-    function getSwellDeg() as Number { return _swellDeg; }
-    function getSwellCardinal() as String { return _swellCardinal; }
 
     function getWindText() as String { return _windText; }
     function isWindStrong() as Boolean { return _windStrong; }
-    function getWindDeg() as Number { return _windDeg; }
-    function getWindCardinal() as String { return _windCardinal; }
 
     function getTempText() as String { return _tempText; }
     function getRainText() as String { return _rainText; }
@@ -233,8 +220,6 @@ module MarineDataProvider {
         _tideRangeText = "";
         _wavesText = "--";
         _wavesRough = false;
-        _swellDeg = -1;
-        _swellCardinal = "--";
 
         try {
             var raw = Storage.getValue(MarineKeys.KEY_MARINE_CACHE);
@@ -259,13 +244,11 @@ module MarineDataProvider {
             }
             var idx = offsetSec / 3600;
 
-            // Waves & swell direction
+            // Waves & period
             var whArr = d.get("wh");
             var wpArr = d.get("wp");
-            var wdArr = d.get("wd");
             var hCm = getArrayNum(whArr, idx);
             var pTenth = getArrayNum(wpArr, idx);
-            var wDir = getArrayNum(wdArr, idx);
 
             if (hCm != MarineKeys.INVALID_VAL && hCm >= 0) {
                 var hm = hCm.toFloat() / 100.0;
@@ -276,11 +259,6 @@ module MarineDataProvider {
                 } else {
                     _wavesText = hm.format("%.1f") + "m";
                 }
-            }
-
-            if (wDir != MarineKeys.INVALID_VAL && wDir >= 0 && wDir <= 360) {
-                _swellDeg = wDir % 360;
-                _swellCardinal = degToCardinal(_swellDeg);
             }
 
             // Tide curve & next HI/LO extremum
@@ -317,10 +295,10 @@ module MarineDataProvider {
             }
         }
 
-        // Find min/max across the visible 12h curve window (idx-5 .. idx+7)
-        var winStart = idx - 5;
+        // Find min/max across the visible 12h curve window (-3h past / +9h future: idx-3 .. idx+9)
+        var winStart = idx - 3;
         if (winStart < 0) { winStart = 0; }
-        var winEnd = idx + 7;
+        var winEnd = idx + 9;
         if (winEnd >= len) { winEnd = len - 1; }
 
         var minV = 999999;
@@ -350,10 +328,10 @@ module MarineDataProvider {
             span = 20;
         }
 
-        // Build 13 hourly tide values across idx-5 .. idx+7 (in cm as Float)
+        // Build 13 hourly tide values across idx-3 .. idx+9 (in cm as Float)
         var raw13 = [] as Array<Float>;
         var lastValid = (minV + maxV) / 2;
-        for (var j = idx - 5; j <= idx + 7; j++) {
+        for (var j = idx - 3; j <= idx + 9; j++) {
             var cIdx = j < 0 ? 0 : (j >= len ? len - 1 : j);
             var rawVal = tl[cIdx];
             if (rawVal == MarineKeys.INVALID_VAL) {
@@ -377,7 +355,7 @@ module MarineDataProvider {
         }
 
         var frac = ((nowSec - t0) % 3600).toFloat() / 3600.0;
-        var curFrac = (5.0 + frac) / 12.0;
+        var curFrac = (3.0 + frac) / 12.0;
         if (curFrac < 0.0) { curFrac = 0.0; }
         if (curFrac > 1.0) { curFrac = 1.0; }
 
@@ -389,13 +367,13 @@ module MarineDataProvider {
                 var t = s.toFloat() * 0.5;
                 rawSmooth.add(evalTideHarmonic(bestFit, bestW, t));
             }
-            curValFit = evalTideHarmonic(bestFit, bestW, 5.0 + frac);
+            curValFit = evalTideHarmonic(bestFit, bestW, 3.0 + frac);
         } else {
             // Fallback if matrix is singular
             for (var s = 0; s < raw13.size(); s++) {
                 rawSmooth.add(raw13[s]);
             }
-            curValFit = raw13[5] + (raw13[6] - raw13[5]) * frac;
+            curValFit = raw13[3] + (raw13[4] - raw13[3]) * frac;
         }
 
         var fitMin = rawSmooth[0];
@@ -573,8 +551,6 @@ module MarineDataProvider {
     function refreshWeatherFromCache(nowSec as Number, cond as Weather.CurrentConditions?) as Number {
         _windText = "--";
         _windStrong = false;
-        _windDeg = -1;
-        _windCardinal = "--";
         _tempText = "--";
         _rainText = "--";
 
@@ -592,7 +568,6 @@ module MarineDataProvider {
                         var idx = offsetSec / 3600;
                         var wsTenth = getArrayNum(d.get("ws"), idx);
                         var wgTenth = getArrayNum(d.get("wg"), idx);
-                        var wDir = getArrayNum(d.get("wdir"), idx);
                         var tcTenth = getArrayNum(d.get("tc"), idx);
                         var pop = getArrayNum(d.get("pop"), idx);
 
@@ -607,11 +582,6 @@ module MarineDataProvider {
                             } else {
                                 _windText = ws.format("%d") + "kt";
                             }
-                        }
-
-                        if (wDir != MarineKeys.INVALID_VAL && wDir >= 0 && wDir <= 360) {
-                            _windDeg = wDir % 360;
-                            _windCardinal = degToCardinal(_windDeg);
                         }
 
                         if (tcTenth != MarineKeys.INVALID_VAL) {
@@ -653,13 +623,6 @@ module MarineDataProvider {
                         var kn = Math.round(wsMs * 1.943844).toNumber();
                         _windText = kn.format("%d") + "kt";
                         _windStrong = (kn >= 20);
-                    }
-                }
-                if (cond.windBearing != null) {
-                    var wb = cond.windBearing as Number;
-                    if (wb >= 0 && wb <= 360) {
-                        _windDeg = wb % 360;
-                        _windCardinal = degToCardinal(_windDeg);
                     }
                 }
             }
@@ -984,14 +947,6 @@ module MarineDataProvider {
         }
         var v = arr[idx];
         return isNumeric(v) ? (v as Numeric).toNumber() : MarineKeys.INVALID_VAL;
-    }
-
-    function degToCardinal(deg as Number) as String {
-        if (deg < 0 || deg > 360) {
-            return "--";
-        }
-        var idx = ((deg.toFloat() + 11.25f) / 22.5f).toNumber() % 16;
-        return CARDINALS[idx];
     }
 
     function formatSecOfDay(secOfDay as Number) as String {

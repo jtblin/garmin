@@ -11,10 +11,12 @@ Personal collection of custom **Garmin Connect IQ** watch faces and apps built f
 | :--- | :--- | :--- |
 | [quipu-g2](faces/quipu-g2/README.md) | `descentg2` | Data-dense 10-metric AMOLED watch face tailored for diving, fitness, and weather (symmetric Weather Trio, knots wind, 3h barometer trend, sunrise/sunset, burn-in-safe Medium AOD). |
 | [quipu-large](faces/quipu-large/README.md) | `descentg2` | High-legibility 6-metric sibling scaled for the Descent G2's 1.2" screen (`16px` labels, `18px` date/battery, `28px` bold tabular values). Installs side-by-side with `quipu-g2`. |
-| [swell-horizon](faces/swell-horizon/README.md) | `descentg2` | Minimalist marine watch face with 12h tide curve, waves, wind/gusts, wind+swell mini compass rose, inline vector icons, arc-only battery, and 72h offline Open-Meteo caching. |
+| [swell-horizon](faces/swell-horizon/README.md) | `descentg2` | High-legibility minimalist marine watch face (`20px`–`32px` tabular values, `-3h/+9h` bright tide curve + meter range, waves, wind/gusts, barometer, inline vector icons, arc-only battery, and 72h offline Open-Meteo caching). |
 
 ### Apps (`apps/`)
-*Reserved for custom Connect IQ apps and audited open-source builds.*
+| Project | Target | Description |
+| :--- | :--- | :--- |
+| [marine-briefing](apps/marine-briefing/README.md) | `descentg2` | Standalone 120h (5-day) offline marine briefing Glance + 3-page app (6h/3h swell & wind timeline, M2+K1 harmonic tides & moon phase, 100% offline 24h barometer & twilight) across GPS + 4 offshore dive sites. |
 
 ---
 
