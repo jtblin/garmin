@@ -1,0 +1,35 @@
+[project]
+name = "run-coach"
+version = "0.1.0"
+description = "Deterministic, dive-aware shore-window running coach for Garmin Descent G2"
+requires-python = ">=3.12"
+dependencies = [
+    "garminconnect>=0.3.2",
+    "pyyaml>=6.0.2",
+]
+
+[project.scripts]
+run-coach = "run_coach.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.9.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/run_coach"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
