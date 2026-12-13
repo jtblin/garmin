@@ -174,3 +174,15 @@ def test_pinned_fallbacks() -> None:
     assert all(w.name.startswith("[SC-PIN]") for w in fallbacks)
     assert fallbacks[0].category == "flush"
     assert fallbacks[1].category == "easy"
+
+
+def test_non_contiguous_turnaround_mornings_plan_independently() -> None:
+    profile = AthleteProfile(vma_kmh=14.0)
+    dates = [date(2026, 12, 14), date(2026, 12, 19)]
+    runs = _runs_for_km(15.0, dates[0])  # BASE tier, GREEN clearance
+    plan = get_mode(profile.mode).plan_window(dates, profile, [], runs)
+    assert len(plan.days) == 2
+    for day in plan.days:
+        assert day.workout is not None
+        assert day.workout.category == "sub_t_short"
+        assert "1-day turnaround" in day.rationale

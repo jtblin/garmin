@@ -25,6 +25,7 @@ from run_coach.physiology import (
     compute_volume_14d_km,
     evaluate_clearance,
 )
+from run_coach.schedule import group_contiguous_windows
 
 
 class TrainingMode(Protocol):
@@ -213,90 +214,96 @@ class NorwegianLiveaboardMode:
             )
 
         day_plans: list[DayPlan] = []
-        quality_count = 0
-        prev_was_quality = False
-        n = len(ordered_dates)
+        for window in group_contiguous_windows(ordered_dates):
+            quality_count = 0
+            prev_was_quality = False
+            n = len(window)
 
-        for idx, d in enumerate(ordered_dates):
-            planned_dt = datetime.combine(d, run_clock, tzinfo=tz)
-            clearance = evaluate_clearance(dives, planned_dt, profile)
+            for idx, d in enumerate(window):
+                planned_dt = datetime.combine(d, run_clock, tzinfo=tz)
+                clearance = evaluate_clearance(dives, planned_dt, profile)
 
-            if fatigue_override == "rest":
-                day_plans.append(
-                    DayPlan(d, clearance, None, "Rest requested via fatigue override.")
-                )
-                prev_was_quality = False
-                continue
-
-            if clearance.tier == ClearanceTier.RED:
-                reason = "Dive clearance RED: " + " ".join(clearance.reasons)
-                day_plans.append(DayPlan(d, clearance, None, reason))
-                prev_was_quality = False
-                continue
-
-            if fatigue_override == "easy":
-                wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
-                day_plans.append(
-                    DayPlan(d, clearance, wo, "Easy session selected via fatigue override.")
-                )
-                prev_was_quality = False
-                continue
-
-            if n == 1:
-                if clearance.tier == ClearanceTier.AMBER or vol_tier == VolumeTier.RAMP:
-                    wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
-                    cause = (
-                        "AMBER clearance"
-                        if clearance.tier == ClearanceTier.AMBER
-                        else "14d ramp guard"
+                if fatigue_override == "rest":
+                    day_plans.append(
+                        DayPlan(d, clearance, None, "Rest requested via fatigue override.")
                     )
-                    reason = f"1-day turnaround: easy aerobic cap due to {cause}."
                     prev_was_quality = False
+                    continue
+
+                if clearance.tier == ClearanceTier.RED:
+                    reason = "Dive clearance RED: " + " ".join(clearance.reasons)
+                    day_plans.append(DayPlan(d, clearance, None, reason))
+                    prev_was_quality = False
+                    continue
+
+                if fatigue_override == "easy":
+                    wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
+                    day_plans.append(
+                        DayPlan(d, clearance, wo, "Easy session selected via fatigue override.")
+                    )
+                    prev_was_quality = False
+                    continue
+
+                if n == 1:
+                    if clearance.tier == ClearanceTier.AMBER or vol_tier == VolumeTier.RAMP:
+                        wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
+                        cause = (
+                            "AMBER clearance"
+                            if clearance.tier == ClearanceTier.AMBER
+                            else "14d ramp guard"
+                        )
+                        reason = f"1-day turnaround: easy aerobic cap due to {cause}."
+                        prev_was_quality = False
+                    else:
+                        wo = self._quality_workout(prefix, "sub_t_short", vol_tier, bands)
+                        reason = (
+                            "1-day turnaround with clearance & base: controlled sub-T short."
+                        )
+                        prev_was_quality = True
+                elif n == 2:
+                    if idx == 0 or clearance.tier == ClearanceTier.AMBER:
+                        wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
+                        reason = "2-day turnaround Day 1: post-boat aerobic shakeout."
+                        prev_was_quality = False
+                    else:
+                        wo = self._quality_workout(prefix, "sub_t_short", vol_tier, bands)
+                        reason = (
+                            f"2-day turnaround Day 2 ({vol_tier.value} tier): "
+                            "controlled sub-T."
+                        )
+                        prev_was_quality = True
                 else:
-                    wo = self._quality_workout(prefix, "sub_t_short", vol_tier, bands)
-                    reason = "1-day turnaround with clearance & base: controlled sub-T short."
-                    prev_was_quality = True
-            elif n == 2:
-                if idx == 0 or clearance.tier == ClearanceTier.AMBER:
-                    wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
-                    reason = "2-day turnaround Day 1: post-boat aerobic shakeout."
-                    prev_was_quality = False
-                else:
-                    wo = self._quality_workout(prefix, "sub_t_short", vol_tier, bands)
-                    reason = f"2-day turnaround Day 2 ({vol_tier.value} tier): controlled sub-T."
-                    prev_was_quality = True
-            else:
-                is_first = idx == 0
-                is_last = idx == n - 1
-                if is_first:
-                    wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
-                    reason = f"{n}-day block Day 1: post-boat shakeout."
-                    prev_was_quality = False
-                elif is_last:
-                    wo = self._easy_for_tier(
-                        prefix, clearance.tier, vol_tier, bands, pre_boat=True
-                    )
-                    reason = f"{n}-day block final day: easy pre-boat aerobic."
-                    prev_was_quality = False
-                elif clearance.tier == ClearanceTier.AMBER or prev_was_quality:
-                    wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
-                    reason = (
-                        "AMBER dive clearance: easy aerobic only."
-                        if clearance.tier == ClearanceTier.AMBER
-                        else "Recovery aerobic day between quality sessions."
-                    )
-                    prev_was_quality = False
-                else:
-                    kind = "sub_t_short" if quality_count == 0 else "sub_t_long"
-                    wo = self._quality_workout(prefix, kind, vol_tier, bands)
-                    quality_count += 1
-                    prev_was_quality = True
-                    reason = (
-                        f"{n}-day block quality slot #{quality_count} ({vol_tier.value} tier): "
-                        f"{kind}."
-                    )
+                    is_first = idx == 0
+                    is_last = idx == n - 1
+                    if is_first:
+                        wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
+                        reason = f"{n}-day block Day 1: post-boat shakeout."
+                        prev_was_quality = False
+                    elif is_last:
+                        wo = self._easy_for_tier(
+                            prefix, clearance.tier, vol_tier, bands, pre_boat=True
+                        )
+                        reason = f"{n}-day block final day: easy pre-boat aerobic."
+                        prev_was_quality = False
+                    elif clearance.tier == ClearanceTier.AMBER or prev_was_quality:
+                        wo = self._easy_for_tier(prefix, clearance.tier, vol_tier, bands)
+                        reason = (
+                            "AMBER dive clearance: easy aerobic only."
+                            if clearance.tier == ClearanceTier.AMBER
+                            else "Recovery aerobic day between quality sessions."
+                        )
+                        prev_was_quality = False
+                    else:
+                        kind = "sub_t_short" if quality_count == 0 else "sub_t_long"
+                        wo = self._quality_workout(prefix, kind, vol_tier, bands)
+                        quality_count += 1
+                        prev_was_quality = True
+                        reason = (
+                            f"{n}-day block quality slot #{quality_count} ({vol_tier.value} tier): "
+                            f"{kind}."
+                        )
 
-            day_plans.append(DayPlan(d, clearance, wo, reason))
+                day_plans.append(DayPlan(d, clearance, wo, reason))
 
         return WindowPlan(
             mode=self.name,

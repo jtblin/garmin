@@ -7,9 +7,10 @@ import json
 import os
 import sys
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from run_coach.garmin_client import (
     GarminAuthExpiredError,
@@ -21,6 +22,13 @@ from run_coach.garmin_dto import workout_to_garmin_dto
 from run_coach.models import AthleteProfile, DiveSummary, RunSummary, WindowPlan, WorkoutSpec
 from run_coach.planner import build_pinned_fallbacks, get_mode
 from run_coach.profile import append_training_log, load_profile
+from run_coach.schedule import (
+    blocked_dates_in,
+    find_runnable_dates,
+    group_contiguous_windows,
+    load_schedule,
+    next_shore_window,
+)
 
 
 def _resolve_root(root_arg: str | None) -> Path:
@@ -134,6 +142,48 @@ def _cmd_pull(root: Path, profile: AthleteProfile, args: argparse.Namespace) -> 
     return 0
 
 
+def _default_from_date(profile: AthleteProfile, from_date_raw: str | None) -> date:
+    if from_date_raw:
+        return date.fromisoformat(from_date_raw)
+    now_local = datetime.now(ZoneInfo(profile.timezone))
+    hh, mm = (int(p) for p in profile.default_run_time.split(":", 1))
+    if now_local.time() >= time(hh, mm):
+        return now_local.date() + timedelta(days=1)
+    return now_local.date()
+
+
+def _resolve_dates(
+    root: Path,
+    profile: AthleteProfile,
+    raw_dates: str | None,
+    from_date_raw: str | None,
+) -> tuple[list[date], list[str]]:
+    sched_path = root / "vault" / "schedule.md"
+    sched = load_schedule(sched_path) if sched_path.exists() else None
+    warnings: list[str] = []
+
+    if raw_dates:
+        dates = _parse_dates(raw_dates)
+        if sched is not None:
+            blocked = blocked_dates_in(sched, dates)
+            if blocked:
+                joined = ", ".join(d.isoformat() for d in blocked)
+                warnings.append(
+                    f"Warning: requested date(s) fall on blocked boat/dive day: {joined}"
+                )
+        return dates, warnings
+
+    if sched is None:
+        raise ValueError("Provide --dates or create vault/schedule.md.")
+    start_from = _default_from_date(profile, from_date_raw)
+    window = next_shore_window(sched, from_date=start_from)
+    if not window:
+        raise ValueError(
+            f"No runnable shore window found within 30 days of {start_from.isoformat()}."
+        )
+    return window, warnings
+
+
 def _build_plan(
     root: Path,
     profile: AthleteProfile,
@@ -149,18 +199,57 @@ def _build_plan(
     )
 
 
+def _cmd_schedule(root: Path, profile: AthleteProfile, args: argparse.Namespace) -> int:
+    sched_path = root / "vault" / "schedule.md"
+    if not sched_path.exists():
+        raise ValueError(f"Schedule file not found: {sched_path}")
+    sched = load_schedule(sched_path)
+    start_from = _default_from_date(profile, args.from_date)
+    end_at = start_from + timedelta(days=args.days - 1)
+    runnable = find_runnable_dates(sched, start_from, end_at)
+    windows = group_contiguous_windows(runnable)
+    embark_starts = {t.start for t in sched.trips if t.status.lower() != "cancelled"}
+
+    print(
+        f"Boat Schedule ({start_from.isoformat()}..{end_at.isoformat()} | "
+        f"embarkation_morning_runnable={sched.embarkation_morning_runnable})"
+    )
+    print("Runnable shore windows:")
+    if not windows:
+        print("  - None in range.")
+    for win in windows:
+        if len(win) == 1:
+            d = win[0]
+            tag = "embarkation morning" if d in embark_starts else "shore day"
+            print(f"  - {d.isoformat()} ({tag})")
+        else:
+            print(f"  - {win[0].isoformat()}..{win[-1].isoformat()} ({len(win)}-day shore block)")
+
+    upcoming_trips = [t for t in sched.trips if t.end >= start_from and t.start <= end_at]
+    if upcoming_trips:
+        print("Boat trips in range:")
+        for t in upcoming_trips:
+            print(f"  - {t.trip_id}: {t.start.isoformat()}..{t.end.isoformat()} ({t.status})")
+    return 0
+
+
 def _cmd_plan(root: Path, profile: AthleteProfile, args: argparse.Namespace) -> int:
-    dates = _parse_dates(args.dates)
+    dates, sched_warnings = _resolve_dates(root, profile, args.dates, args.from_date)
     plan = _build_plan(root, profile, dates, fatigue=args.fatigue, live=args.live)
     if args.json:
-        print(json.dumps(_plan_to_dict(plan), indent=2))
+        payload = _plan_to_dict(plan)
+        if sched_warnings:
+            payload["warnings"] = list(payload["warnings"]) + sched_warnings
+        print(json.dumps(payload, indent=2))
     else:
+        for w in sched_warnings:
+            print(w)
         print(_format_plan_markdown(plan))
     return 0
 
 
 def _cmd_push(root: Path, profile: AthleteProfile, args: argparse.Namespace) -> int:
-    dates = _parse_dates(args.dates)
+    dates, sched_warnings = _resolve_dates(root, profile, args.dates, args.from_date)
     plan = _build_plan(root, profile, dates, fatigue=args.fatigue, live=args.live)
     planned_items: list[tuple[date, WorkoutSpec, dict[str, Any]]] = []
     for day in plan.days:
@@ -170,6 +259,8 @@ def _cmd_push(root: Path, profile: AthleteProfile, args: argparse.Namespace) -> 
 
     if not args.apply:
         print("DRY RUN (pass --apply to upload and schedule on Garmin Connect)")
+        for w in sched_warnings:
+            print(w)
         print(_format_plan_markdown(plan))
         print("\nValidated DTO summary:")
         for run_date, wo, dto in planned_items:
@@ -243,7 +334,7 @@ def _cmd_clean(_root: Path, profile: AthleteProfile, args: argparse.Namespace) -
 
 
 def _cmd_log(root: Path, profile: AthleteProfile, args: argparse.Namespace) -> int:
-    dates = _parse_dates(args.dates)
+    dates, _warnings = _resolve_dates(root, profile, args.dates, args.from_date)
     plan = _build_plan(root, profile, dates, fatigue=args.fatigue, live=False)
     log_path = root / "vault" / "training-log.md"
     entry = append_training_log(log_path, plan, notes=args.notes)
@@ -260,14 +351,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_pull.add_argument("--days", type=int, default=14)
     p_pull.add_argument("--json", action="store_true")
 
+    p_sched = sub.add_parser("schedule", help="Show upcoming runnable shore windows from schedule")
+    p_sched.add_argument("--days", type=int, default=21)
+    p_sched.add_argument("--from-date", default=None, help="Start date YYYY-MM-DD")
+
     p_plan = sub.add_parser("plan", help="Generate deterministic shore-window running plan")
-    p_plan.add_argument("--dates", required=True, help="Comma-separated YYYY-MM-DD shore dates")
+    p_plan.add_argument(
+        "--dates", default=None, help="YYYY-MM-DD[,...] dates (default: next shore window)"
+    )
+    p_plan.add_argument("--from-date", default=None, help="Override start search YYYY-MM-DD")
     p_plan.add_argument("--fatigue", choices=["normal", "easy", "rest"], default="normal")
     p_plan.add_argument("--live", action="store_true", help="Refresh Garmin pull before planning")
     p_plan.add_argument("--json", action="store_true")
 
     p_push = sub.add_parser("push", help="Upload and schedule shore workouts on Garmin Connect")
-    p_push.add_argument("--dates", required=True, help="Comma-separated YYYY-MM-DD shore dates")
+    p_push.add_argument(
+        "--dates", default=None, help="YYYY-MM-DD[,...] dates (default: next shore window)"
+    )
+    p_push.add_argument("--from-date", default=None, help="Override start search YYYY-MM-DD")
     p_push.add_argument("--fatigue", choices=["normal", "easy", "rest"], default="normal")
     p_push.add_argument("--live", action="store_true")
     p_push.add_argument("--replace-existing", action="store_true")
@@ -288,7 +389,10 @@ def build_parser() -> argparse.ArgumentParser:
     clean_grp.add_argument("--apply", action="store_true", help="Actually delete from Garmin")
 
     p_log = sub.add_parser("log", help="Append privacy-scrubbed debrief to vault/training-log.md")
-    p_log.add_argument("--dates", required=True, help="Comma-separated YYYY-MM-DD shore dates")
+    p_log.add_argument(
+        "--dates", default=None, help="YYYY-MM-DD[,...] dates (default: next shore window)"
+    )
+    p_log.add_argument("--from-date", default=None, help="Override start search YYYY-MM-DD")
     p_log.add_argument("--fatigue", choices=["normal", "easy", "rest"], default="normal")
     p_log.add_argument("--notes", default="", help="Optional subjective debrief notes")
 
@@ -304,6 +408,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "pull":
             return _cmd_pull(root, profile, args)
+        if args.command == "schedule":
+            return _cmd_schedule(root, profile, args)
         if args.command == "plan":
             return _cmd_plan(root, profile, args)
         if args.command == "push":

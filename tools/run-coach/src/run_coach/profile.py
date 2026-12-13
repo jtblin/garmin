@@ -37,7 +37,8 @@ _DEFAULT_LOCATION_WORDS = (
 )
 
 
-def _split_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
+def split_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
+    """Parse leading YAML frontmatter block and return (metadata, body)."""
     text = raw_text.lstrip()
     if not text.startswith("---"):
         return {}, raw_text.strip()
@@ -46,13 +47,13 @@ def _split_frontmatter(raw_text: str) -> tuple[dict[str, Any], str]:
         return {}, raw_text.strip()
     meta = yaml.safe_load(parts[1]) or {}
     if not isinstance(meta, dict):
-        raise ValueError("Frontmatter in athlete-profile.md must be a YAML mapping.")
+        raise ValueError("Markdown frontmatter must be a YAML mapping.")
     return meta, parts[2].strip()
 
 
 def load_profile(path: Path) -> AthleteProfile:
     """Load AthleteProfile from a Markdown file with YAML frontmatter."""
-    meta, body = _split_frontmatter(path.read_text(encoding="utf-8"))
+    meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
     dc_raw = meta.get("dive_clearance") or {}
     vt_raw = meta.get("volume_tiers_14d_km") or {}
     gm_raw = meta.get("garmin") or {}

@@ -232,3 +232,34 @@ def test_cli_plan_push_dry_run_and_log(tmp_path: Path, capsys: pytest.CaptureFix
     pin_out = capsys.readouterr().out
     assert "[SC-PIN] Post-Dive Flush" in pin_out
     assert "[SC-PIN] Aerobic EF" in pin_out
+
+
+def test_cli_schedule_and_auto_dates(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = _seed_temp_workspace(tmp_path)
+    src_sched = Path(__file__).resolve().parents[1] / "vault" / "schedule.md"
+    (root / "vault" / "schedule.md").write_text(
+        src_sched.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+
+    rc_sched = cli_main(
+        ["--root", str(root), "schedule", "--from-date", "2026-12-14", "--days", "18"]
+    )
+    assert rc_sched == 0
+    sched_out = capsys.readouterr().out
+    assert "2026-12-14" in sched_out
+    assert "2026-12-19" in sched_out
+    assert "2026-12-24" in sched_out
+    assert "2026-12-29" in sched_out
+
+    # Auto-select next runnable shore window without --dates
+    rc_auto = cli_main(["--root", str(root), "plan", "--from-date", "2026-12-14"])
+    assert rc_auto == 0
+    auto_out = capsys.readouterr().out
+    assert "2026-12-14" in auto_out
+    assert "2026-12-15" not in auto_out
+
+    # Warn if an explicit date is a blocked boat/dive day
+    rc_warn = cli_main(["--root", str(root), "plan", "--dates", "2026-12-15"])
+    assert rc_warn == 0
+    warn_out = capsys.readouterr().out
+    assert "blocked boat/dive day" in warn_out.lower()

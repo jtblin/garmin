@@ -41,14 +41,19 @@ uv sync
 # 1. Pull last 14 days of dives, runs, and scheduled workouts (privacy-scrubbed cache)
 uv run run-coach pull --days 14
 
-# 2. Preview deterministic plan for upcoming shore dates
-uv run run-coach plan --dates 2026-12-14,2026-12-15 --fatigue normal
+# 2. Show upcoming runnable shore windows from vault/schedule.md
+#    (embarkation day mornings = runnable; trip.start+1..trip.end = blocked)
+uv run run-coach schedule --days 21
 
-# 3. Validate DTOs without mutating Garmin Connect (dry-run is default)
-uv run run-coach push --dates 2026-12-14,2026-12-15 --dry-run
+# 3. Preview deterministic plan (auto-picks next shore window if --dates omitted)
+uv run run-coach plan --fatigue normal
+uv run run-coach plan --dates 2026-12-14,2026-12-19 --fatigue normal
 
-# 4. Upload and schedule onto Garmin Connect Calendar
-uv run run-coach push --dates 2026-12-14,2026-12-15 --replace-existing --apply
+# 4. Validate DTOs without mutating Garmin Connect (dry-run is default)
+uv run run-coach push --dry-run
+
+# 5. Upload and schedule onto Garmin Connect Calendar
+uv run run-coach push --replace-existing --apply
 
 # 5. Upsert 2 pinned watch fallback workouts ([SC-PIN], never scheduled on calendar)
 uv run run-coach pin-fallbacks --apply
